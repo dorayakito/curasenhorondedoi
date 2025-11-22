@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Duplicador de VCs para oto.ini</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f5f5f5;
+      color: #222;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 8px;
+      padding: 20px 24px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .col {
+      flex: 1 1 280px;
+      min-width: 280px;
+    }
+    label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 4px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 200px;
+      box-sizing: border-box;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 13px;
+      resize: vertical;
+      background: #fafafa;
+    }
+    input[type="file"] {
+      display: block;
+      margin-top: 4px;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.primary {
+      background: #2563eb;
+      color: #fff;
+    }
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      background: #e5e7eb;
+      margin-left: 8px;
+    }
+    .status {
+      font-size: 0.9rem;
+      margin-top: 8px;
+      color: #374151;
+    }
+    .status strong {
+      font-weight: 700;
+    }
+    .help {
+      font-size: 0.8rem;
+      color: #6b7280;
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+    .footer {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #9ca3af;
+      text-align: right;
+    }
+    code.inline {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.8rem;
+      background: #f3f4f6;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    @media (max-width: 768px) {
+      .row {
+        flex-direction: column;
+      }
+      .container {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Duplicador de VCs para <code class="inline">oto.ini</code></h1>
+    <p style="font-size:0.9rem; color:#4b5563; margin-top:4px;">
+      Ideia: gravar menos VCs e reutilizar o mesmo ponto de articulação (ex.: usar apenas <code class="inline">a k</code> para gerar aliases para <code class="inline">p</code> e <code class="inline">t</code>).
+    </p>
+
+    <div class="row">
+      <div class="col">
+        <label>1. Carregar arquivo <code class="inline">oto.ini</code></label>
+        <input type="file" id="fileInput" accept=".ini,.txt">
+        <div class="help">
+          O conteúdo será exibido abaixo. Você também pode colar/editar manualmente.
+        </div>
+      </div>
+      <div class="col">
+        <label>2. Grupos de consoantes / ponto de articulação</label>
+        <textarea id="groupsInput" placeholder="Exemplos:
+k p t
+g b d
+s z"></textarea>
+        <div class="help">
+          • Cada linha = 1 grupo.<br>
+          • Separe fonemas com espaço.<br>
+          • <strong>O primeiro</strong> é o gravado (fonema base). Os outros serão gerados a partir dele.
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <label>3. Conteúdo original do <code class="inline">oto.ini</code> (entrada)</label>
+        <textarea id="inputOto" placeholder="Cole aqui o conteúdo do seu oto.ini ou use o botão de arquivo acima."></textarea>
+        <div class="help">
+          Formato padrão: <code class="inline">arquivo.wav=alias,offset,consonant,cutoff,preutter,overlap</code>
+        </div>
+      </div>
+      <div class="col">
+        <label>
+          4. Resultado com aliases duplicados
+          <span class="badge" id="statsBadge">0 orig / 0 novos</span>
+        </label>
+        <textarea id="outputOto" readonly placeholder="O resultado aparecerá aqui após gerar os duplicados."></textarea>
+        <div class="status" id="statusMsg"></div>
+      </div>
+    </div>
+
+    <div class="row" style="align-items: center; justify-content: space-between;">
+      <div class="col" style="flex: 0 0 auto;">
+        <button class="primary" id="generateBtn">Gerar aliases duplicados</button>
+        <button class="secondary" id="downloadBtn" disabled>Baixar novo oto.ini</button>
+      </div>
+      <div class="col" style="flex:1 1 auto; text-align:right; font-size:0.8rem; color:#6b7280;">
+        Dica: os aliases são divididos por <strong>espaço</strong>. Ex.: <code class="inline">a k</code> gera <code class="inline">a p</code>, <code class="inline">a t</code> se você usar o grupo <code class="inline">k p t</code>.
+      </div>
+    </div>
+
+    <div class="footer">
+      Feito para UTAU / OpenUtau &middot; Reutilize VCs e grave menos 💚
+    </div>
+  </div>
+
+  <script>
+    const fileInput   = document.getElementById('fileInput');
+    const groupsInput = document.getElementById('groupsInput');
+    const inputOto    = document.getElementById('inputOto');
+    const outputOto   = document.getElementById('outputOto');
+    const generateBtn = document.getElementById('generateBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const statusMsg   = document.getElementById('statusMsg');
+    const statsBadge  = document.getElementById('statsBadge');
+
+    // Preenche um exemplo padrão de grupos
+    groupsInput.value = "k p t\n";
+
+    fileInput.addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        inputOto.value = e.target.result;
+        statusMsg.textContent = "oto.ini carregado. Agora defina os grupos e clique em 'Gerar aliases duplicados'.";
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    function parseOto(text) {
+      const lines = text.split(/\r?\n/);
+      const entries = [];
+      for (const rawLine of lines) {
+        const line = rawLine.trimEnd();
+        if (!line) continue; // ignorar linha vazia
+        const eqIndex = line.indexOf('=');
+        if (eqIndex === -1) {
+          // linha estranha, mantemos como "bruta" sem parse de alias
+          entries.push({
+            raw: line,
+            filename: null,
+            alias: null,
+            params: null
+          });
+          continue;
+        }
+        const filename = line.slice(0, eqIndex);
+        const rest = line.slice(eqIndex + 1);
+        const commaIndex = rest.indexOf(',');
+        let alias, params;
+        if (commaIndex === -1) {
+          alias = rest.trim();
+          params = "";
+        } else {
+          alias = rest.slice(0, commaIndex).trim();
+          params = rest.slice(commaIndex); // inclui a vírgula
+        }
+        entries.push({
+          raw: line,
+          filename,
+          alias,
+          params
+        });
+      }
+      return entries;
+    }
+
+    function parseGroups(text) {
+      const lines = text.split(/\r?\n/);
+      const groups = [];
+      for (let line of lines) {
+        line = line.trim();
+        if (!line) continue;
+        const tokens = line.split(/\s+/).filter(Boolean);
+        if (tokens.length >= 2) {
+          groups.push(tokens);
+        }
+      }
+      return groups;
+    }
+
+    function generateDuplicates(entries, groups) {
+      const existingAliases = new Set();
+      for (const e of entries) {
+        if (e.alias !== null && e.alias !== undefined) {
+          existingAliases.add(e.alias);
+        }
+      }
+
+      const newLines = [];
+      let createdCount = 0;
+
+      for (const entry of entries) {
+        if (!entry.alias || !entry.filename) continue;
+        const aliasTokens = entry.alias.split(/\s+/).filter(Boolean);
+        if (aliasTokens.length === 0) continue;
+
+        for (const group of groups) {
+          const base = group[0];
+          const targets = group.slice(1);
+          if (!base || targets.length === 0) continue;
+
+          // Procura o fonema base dentro dos tokens do alias
+          aliasTokens.forEach((token, idx) => {
+            if (token === base) {
+              for (const target of targets) {
+                if (!target) continue;
+                const newTokens = [...aliasTokens];
+                newTokens[idx] = target;
+                const newAlias = newTokens.join(' ');
+                if (existingAliases.has(newAlias)) {
+                  // já existe, pula
+                  continue;
+                }
+                existingAliases.add(newAlias);
+                const newLine = `${entry.filename}=${newAlias}${entry.params || ""}`;
+                newLines.push(newLine);
+                createdCount++;
+              }
+            }
+          });
+        }
+      }
+
+      return { newLines, createdCount };
+    }
+
+    generateBtn.addEventListener('click', () => {
+      const otoText = inputOto.value.trim();
+      if (!otoText) {
+        alert("Cole o conteúdo do oto.ini ou carregue um arquivo primeiro.");
+        return;
+      }
+
+      const groups = parseGroups(groupsInput.value);
+      if (groups.length === 0) {
+        alert("Defina pelo menos um grupo de consoantes (ex.: 'k p t').");
+        return;
+      }
+
+      const entries = parseOto(otoText);
+      const originalLinesCount = entries.length;
+      const { newLines, createdCount } = generateDuplicates(entries, groups);
+
+      const originalRawLines = entries.map(e => e.raw);
+      const resultText = originalRawLines.join("\n") + (newLines.length ? "\n" + newLines.join("\n") : "");
+
+      outputOto.value = resultText;
+      downloadBtn.disabled = resultText.trim().length === 0;
+
+      statsBadge.textContent = `${originalLinesCount} orig / ${createdCount} novos`;
+      statusMsg.innerHTML =
+        `<strong>Pronto!</strong> Foram geradas ${createdCount} linhas novas com aliases duplicados. ` +
+        `Agora você pode baixar o novo <code class="inline">oto.ini</code>.`;
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      const text = outputOto.value;
+      if (!text.trim()) return;
+
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'oto_duplicado.ini';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
